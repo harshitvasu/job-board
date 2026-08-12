@@ -1,0 +1,269 @@
+<!-- views/jobs.ejs -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Applications Tracker</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; background-color: #f9fafb; }
+        .container { max-width: 1400px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .header h2 { margin: 0; }
+        .counter { background-color: #eff6ff; color: #1e40af; padding: 10px 20px; border-radius: 9999px; font-weight: 600; font-size: 16px; border: 1px solid #bfdbfe; }
+        
+        /* Tab Selector Styles */
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; }
+        .tab-btn { background: none; border: none; padding: 8px 16px; font-size: 16px; cursor: pointer; color: #6b7280; border-radius: 4px; }
+        .tab-btn:hover { background-color: #f3f4f6; }
+        .tab-btn.active { background-color: #e0e7ff; color: #4338ca; font-weight: 600; }
+
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+        th { background-color: #f3f4f6; font-weight: 600; }
+        
+        /* Row Styles */
+        .applied-row { background-color: #ecfdf5; opacity: 0.9; }
+        .rejected-row { background-color: #fef2f2; opacity: 0.6; }
+        
+        /* Last Clicked Row Highlight */
+        .last-clicked-row td {
+            border-top: 2px solid #3b82f6;
+            border-bottom: 2px solid #3b82f6;
+        }
+        .last-clicked-row td:first-child {
+            border-left: 4px solid #3b82f6;
+        }
+        .last-clicked-row td:last-child {
+            border-right: 2px solid #3b82f6;
+        }
+        
+        .url-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .url-link { color: #2563eb; text-decoration: none; font-size: 14px; }
+        .url-link:hover { text-decoration: underline; }
+        
+        .desc-input { width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; }
+        .scan-btn { background-color: #4f46e5; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; margin-bottom: 8px; }
+        .scan-btn:hover { background-color: #4338ca; }
+        .scan-btn:disabled { background-color: #9ca3af; cursor: not-allowed; }
+        .snippets-container { font-size: 12px; color: #4b5563; max-height: 120px; overflow-y: auto; background: #f9fafb; padding: 4px; border-radius: 4px; }
+        .snippet-item { padding: 4px 0; border-bottom: 1px dashed #e5e7eb; }
+        .snippet-item:last-child { border-bottom: none; }
+
+        #toast { visibility: hidden; min-width: 200px; background-color: #10b981; color: #fff; text-align: center; border-radius: 4px; padding: 12px; position: fixed; z-index: 1; right: 30px; bottom: 30px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: opacity 0.3s; opacity: 0; }
+        #toast.show { visibility: visible; opacity: 1; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>Job Applications Tracker</h2>
+        <div class="counter">
+            Applied: <span id="applied-count"><%= jobs.filter(j => j.applied && !j.rejected).length %></span> / <span id="total-count"><%= jobs.length %></span>
+        </div>
+    </div>
+
+    <!-- Top Selector Tabs -->
+    <div class="tabs">
+        <button class="tab-btn active" id="tab-active" onclick="setFilter('active')">Active Jobs</button>
+        <button class="tab-btn" id="tab-rejected" onclick="setFilter('rejected')">Rejected Panel</button>
+        <button class="tab-btn" id="tab-all" onclick="setFilter('all')">View All</button>
+    </div>
+    
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 5%; text-align: center;">Applied</th>
+                <th style="width: 5%; text-align: center;">Reject</th>
+                <th style="width: 20%;">Heading</th>
+                <th style="width: 20%;">Link</th>
+                <th style="width: 15%;">Description</th>
+                <th style="width: 35%;">Experience Check</th>
+            </tr>
+        </thead>
+        <tbody id="jobs-tbody">
+            <% jobs.forEach(job => { 
+                let rowClass = '';
+                if (job.rejected) rowClass = 'rejected-row';
+                else if (job.applied) rowClass = 'applied-row';
+            %>
+                <tr id="row-<%= job._id %>" class="<%= rowClass %>" data-applied="<%= job.applied %>" data-rejected="<%= job.rejected %>">
+                    <td style="text-align: center;">
+                        <input type="checkbox" class="job-checkbox" id="checkbox-<%= job._id %>" <%= job.applied ? 'checked' : '' %> onchange="autoSave('<%= job._id %>')">
+                    </td>
+                    <td style="text-align: center;">
+                        <input type="checkbox" id="reject-<%= job._id %>" <%= job.rejected ? 'checked' : '' %> onchange="autoSave('<%= job._id %>')">
+                    </td>
+                    <td>
+                        <strong><%= job.title %></strong>
+                    </td>
+                    <td class="url-cell" title="<%= job.url %>">
+                        <a href="<%= job.url %>" target="_blank" class="url-link" onclick="markClicked('<%= job._id %>')"><%= job.url %></a>
+                    </td>
+                    <td>
+                        <input type="text" id="desc-<%= job._id %>" class="desc-input" value="<%= job.description %>" placeholder="Add description..." oninput="debouncedSave('<%= job._id %>')">
+                    </td>
+                    <td>
+                        <button class="scan-btn" onclick="scanExperience(this, '<%= job._id %>')">Scan Page</button>
+                        <div class="snippets-container" id="snippets-<%= job._id %>">
+                            <% if (job.experienceSnippets && job.experienceSnippets.length > 0) { %>
+                                <% job.experienceSnippets.forEach(snippet => { %>
+                                    <div class="snippet-item">... <%= snippet %> ...</div>
+                                <% }) %>
+                            <% } %>
+                        </div>
+                    </td>
+                </tr>
+            <% }) %>
+        </tbody>
+    </table>
+</div>
+
+<div id="toast">Changes saved automatically</div>
+
+<script>
+    let currentFilter = 'active';
+    let typingTimer;
+    const typingInterval = 500;
+
+    window.onload = () => {
+        applyFilter();
+        
+        // Restore the highlight from localStorage on page load
+        const lastClickedId = localStorage.getItem('lastClickedJob');
+        if (lastClickedId) {
+            const row = document.getElementById(`row-${lastClickedId}`);
+            if (row) {
+                row.classList.add('last-clicked-row');
+            }
+        }
+    };
+
+    function markClicked(id) {
+        document.querySelectorAll('tr').forEach(row => {
+            row.classList.remove('last-clicked-row');
+        });
+
+        const clickedRow = document.getElementById(`row-${id}`);
+        if (clickedRow) {
+            clickedRow.classList.add('last-clicked-row');
+        }
+
+        localStorage.setItem('lastClickedJob', id);
+    }
+
+    function setFilter(filterType) {
+        currentFilter = filterType;
+        
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(`tab-${filterType}`).classList.add('active');
+        
+        applyFilter();
+    }
+
+    function applyFilter() {
+        const rows = document.querySelectorAll('tbody tr');
+        
+        rows.forEach(row => {
+            const isRejected = row.dataset.rejected === 'true';
+            
+            if (currentFilter === 'all') {
+                row.style.display = '';
+            } else if (currentFilter === 'active') {
+                row.style.display = isRejected ? 'none' : '';
+            } else if (currentFilter === 'rejected') {
+                row.style.display = isRejected ? '' : 'none';
+            }
+        });
+    }
+
+    function debouncedSave(id) {
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => { autoSave(id); }, typingInterval);
+    }
+
+    function updateCounter() {
+        const rows = document.querySelectorAll('tbody tr');
+        let appliedCount = 0;
+        
+        rows.forEach(row => {
+            const isApplied = row.dataset.applied === 'true';
+            const isRejected = row.dataset.rejected === 'true';
+            if (isApplied && !isRejected) appliedCount++;
+        });
+        
+        document.getElementById('applied-count').innerText = appliedCount;
+    }
+
+    async function autoSave(id) {
+        const isApplied = document.getElementById(`checkbox-${id}`).checked;
+        const isRejected = document.getElementById(`reject-${id}`).checked;
+        const description = document.getElementById(`desc-${id}`).value;
+        const row = document.getElementById(`row-${id}`);
+
+        try {
+            const response = await fetch(`/jobs/update/${id}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ applied: isApplied, rejected: isRejected, description: description })
+            });
+
+            if (response.ok) {
+                row.dataset.applied = isApplied;
+                row.dataset.rejected = isRejected;
+                
+                // Temporarily remove classes to recalculate
+                row.classList.remove('applied-row', 'rejected-row'); 
+                
+                if (isRejected) {
+                    row.classList.add('rejected-row');
+                } else if (isApplied) {
+                    row.classList.add('applied-row');
+                }
+                
+                updateCounter();
+                applyFilter();
+                showToast();
+            }
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+
+    async function scanExperience(btnElement, id) {
+        const container = document.getElementById(`snippets-${id}`);
+        const originalText = btnElement.innerText;
+        btnElement.innerText = "Scanning...";
+        btnElement.disabled = true;
+
+        try {
+            const response = await fetch(`/jobs/scrape/${id}`, { method: 'POST' });
+            const data = await response.json();
+            if (data.success) {
+                container.innerHTML = data.snippets.length > 0 
+                    ? data.snippets.map(s => `<div class="snippet-item">... ${s} ...</div>`).join('')
+                    : `<div class="snippet-item"><em>No matching lines found.</em></div>`;
+            } else {
+                container.innerHTML = `<div class="snippet-item" style="color: red;">${data.error}</div>`;
+            }
+        } catch (error) {
+            container.innerHTML = `<div class="snippet-item" style="color: red;">Network error.</div>`;
+        } finally {
+            btnElement.innerText = originalText;
+            btnElement.disabled = false;
+        }
+    }
+
+    let toastTimeout;
+    function showToast() {
+        const toast = document.getElementById("toast");
+        toast.className = "show";
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 2000);
+    }
+</script>
+
+</body>
+</html>
